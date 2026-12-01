@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ses Dönüştürücü</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js"></script>
+<style>
+:root{--text:#f2eeff;--muted:#b7aee0;--card:rgba(18,10,48,.62);--line:rgba(190,160,255,.28);--a:#ff5fd2;--b:#6a8dff;--c:#2ee6d6}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;color:var(--text);background:#070418;font-size:19px}
+#bg{position:fixed;inset:0;z-index:0;pointer-events:none;
+ background:radial-gradient(60% 50% at 15% 20%,#6a1bb1 0,transparent 70%),
+ radial-gradient(50% 45% at 85% 25%,#0f5fd6 0,transparent 70%),#070418;animation:hue 40s linear infinite}
+@keyframes hue{50%{filter:hue-rotate(35deg)}}
+#sky{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+main{position:relative;z-index:1;max-width:780px;margin:0 auto;padding:40px 18px 60px}
+h1{text-align:center;font-size:3rem;margin:0 0 6px;background:linear-gradient(90deg,var(--c),var(--b),var(--a));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{text-align:center;color:var(--muted);margin:0 0 26px;font-size:1.2rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:36px 30px;font-size:1.25rem;text-align:center;cursor:pointer;transition:.2s}
+.drop:hover,.drop.on{border-color:var(--c);background:rgba(46,230,214,.08)}
+.row{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}
+label{font-size:1.05rem;color:var(--muted);display:flex;flex-direction:column;gap:4px;flex:1;min-width:160px}
+select{font:inherit;font-size:1.1rem;color:var(--text);background:rgba(8,4,28,.85);border:1px solid var(--line);border-radius:10px;padding:10px}
+button{font:inherit;font-size:1.15rem;font-weight:700;color:#fff;border:0;border-radius:12px;padding:12px 22px;cursor:pointer;background:linear-gradient(90deg,var(--b),var(--a));transition:transform .15s,box-shadow .15s}
+button:hover{transform:translateY(-2px);box-shadow:0 6px 24px rgba(255,95,210,.45)}
+button:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.bar{height:8px;border-radius:8px;background:rgba(255,255,255,.12);margin-top:14px;overflow:hidden;display:none}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--c),var(--a))}
+.msg{margin-top:12px;color:var(--muted);min-height:1.2em;font-size:1.1rem}
+a.dl{display:inline-block;margin-top:12px;color:var(--c);font-weight:700}
+small{color:var(--muted);font-size:1rem;line-height:1.45;display:inline-block;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<canvas id="sky"></canvas>
+<main>
+ <h1>✦ Ses Dönüştürücü ✦</h1>
+ <p class="sub">Ses ve video dosyalarını istediğin ses türüne çevir. Her şey tarayıcında çalışır.</p>
+ <section class="card">
+  <div class="drop" id="drop">Dosyayı buraya sürükle veya tıkla<br><small>mp3, wav, ogg, m4a, aac, flac, aiff, opus, webm, mp4…</small></div>
+  <input type="file" id="file" accept="audio/*,video/*" hidden>
+  <div class="row">
+   <label>Çıktı türü
+    <select id="fmt">
+     <option value="mp3">MP3</option>
+     <option value="wav">WAV</option>
+     <option value="aiff">AIFF</option>
+     <option value="flac">FLAC</option>
+     <option value="ogg">OGG (Opus)</option>
+     <option value="webm">WEBM (Opus)</option>
+     <option value="m4a">M4A (AAC)</option>
+    </select>
+   </label>
+  </div>
+  <div class="row"><button id="go" disabled>Dönüştür</button></div>
+  <div class="bar" id="bar"><i id="barI"></i></div>
+  <div class="msg" id="msg"></div>
+  <div id="out"></div>
+  <small>OGG, WEBM ve M4A tarayıcının kayıt desteğiyle üretilir; ses uzunluğu kadar sürer ve desteklenmeyen türler seçilemez. FLAC dosyaları sıkıştırılmadan yazılır, boyut WAV’a yakındır.</small>
+ </section>
+</main>
+
+<script>
+/* ---------- Uzay arka planı ---------- */
+const cv=document.getElementById('sky'),cx=cv.getContext('2d');
+let W,H,mx=0,my=0,sx=0,sy=0,stars=[],shoots=[],rocks=[],sats=[];
+const cur={x:-999,y:-999};
+function resize(){W=cv.width=innerWidth;H=cv.height=innerHeight;
+ stars=Array.from({length:Math.min(320,W*H/5000|0)},()=>({x:Math.random()*W,y:Math.random()*H,z:Math.random()*2.5+.3,r:Math.random()*1.4+.3,p:Math.random()*6.28,h:[200,260,300,170,40][Math.random()*5|0]}));}
+addEventListener('resize',resize);resize();
+addEventListener('mousemove',e=>{mx=e.clientX/W-.5;my=e.clientY/H-.5;cur.x=e.clientX;cur.y=e.clientY;if(Math.random()<.04)shoot(e.clientX,e.clientY)});
+addEventListener('click',e=>shoot(e.clientX,e.clientY));
+function shoot(x,y){const a=Math.PI*(.2+Math.random()*.15),v=9+Math.random()*7;
+ shoots.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:0,max:60+Math.random()*40});}
+setInterval(()=>shoot(Math.random()*W*.8,Math.random()*H*.4),2200);
+function rock(){const r=14+Math.random()*34,fromLeft=Math.random()<.5,sp=1.2+Math.random()*1.8;
+ rocks.push({x:fromLeft?-80:W+80,y:Math.random()*H*.7,vx:(fromLeft?1:-1)*sp,vy:.3+Math.random()*.9,r,a:0,va:(Math.random()-.5)*.03,
+  pts:Array.from({length:9},()=>.7+Math.random()*.5),hue:15+Math.random()*25});}
+function sat(){const l=Math.random()<.5;sats.push({x:l?-60:W+60,y:H*(.1+Math.random()*.5),vx:(l?1:-1)*(.9+Math.random()*.7),vy:(Math.random()-.5)*.25,s:.8+Math.random()*.5,t:Math.random()*6});}
+setInterval(sat,18000+Math.random()*8000);setTimeout(sat,6000);
+setInterval(rock,9000+Math.random()*5000);setTimeout(rock,3000);
+function draw(t){
+ sx+=(mx-sx)*.06;sy+=(my-sy)*.06;cx.clearRect(0,0,W,H);
+ for(const s of stars){
+  s.x+=s.z*.25;s.y+=s.z*.08;                     /* sürekli akış */
+  if(s.x>W+60)s.x-=W+120;if(s.y>H+60)s.y-=H+120;
+  const x=((s.x-sx*s.z*60)%W+W)%W,y=((s.y-sy*s.z*60)%H+H)%H;
+  const d=Math.hypot(x-cur.x,y-cur.y),near=d<130?1-d/130:0,a=.45+.45*Math.sin(t/600+s.p);
+  cx.beginPath();cx.fillStyle=`hsla(${s.h},100%,${80+near*20}%,${Math.min(1,a+near)})`;
+  cx.shadowColor=`hsl(${s.h},100%,70%)`;cx.shadowBlur=4+near*18;
+  cx.arc(x,y,s.r*(1+near*1.8),0,6.28);cx.fill();}
+ cx.shadowBlur=0;
+ shoots=shoots.filter(s=>s.l<s.max);
+ for(const s of shoots){s.x+=s.vx;s.y+=s.vy;s.l++;const f=1-s.l/s.max,
+  g=cx.createLinearGradient(s.x,s.y,s.x-s.vx*8,s.y-s.vy*8);
+  g.addColorStop(0,`rgba(255,255,255,${f})`);g.addColorStop(.4,`rgba(255,120,220,${f*.6})`);g.addColorStop(1,'rgba(106,141,255,0)');
+  cx.strokeStyle=g;cx.lineWidth=2.2;cx.lineCap='round';cx.beginPath();cx.moveTo(s.x,s.y);cx.lineTo(s.x-s.vx*8,s.y-s.vy*8);cx.stroke();}
+ rocks=rocks.filter(r=>r.x>-150&&r.x<W+150&&r.y<H+150);
+ for(const r of rocks){r.x+=r.vx;r.y+=r.vy;r.a+=r.va;
+  const tg=cx.createLinearGradient(r.x,r.y,r.x-r.vx*50,r.y-r.vy*50);
+  tg.addColorStop(0,`hsla(${r.hue},100%,60%,.55)`);tg.addColorStop(1,'rgba(255,80,0,0)');
+  cx.strokeStyle=tg;cx.lineWidth=r.r*.9;cx.lineCap='round';cx.beginPath();cx.moveTo(r.x,r.y);cx.lineTo(r.x-r.vx*50,r.y-r.vy*50);cx.stroke();
+  cx.save();cx.translate(r.x,r.y);cx.rotate(r.a);cx.beginPath();
+  r.pts.forEach((m,i)=>{const an=i/r.pts.length*6.28,px=Math.cos(an)*r.r*m,py=Math.sin(an)*r.r*m;i?cx.lineTo(px,py):cx.moveTo(px,py)});
+  cx.closePath();const rg=cx.createRadialGradient(-r.r*.3,-r.r*.3,2,0,0,r.r*1.2);
+  rg.addColorStop(0,'#b79a86');rg.addColorStop(.6,'#5d4638');rg.addColorStop(1,'#241812');
+  cx.fillStyle=rg;cx.shadowColor=`hsl(${r.hue},100%,55%)`;cx.shadowBlur=18;cx.fill();cx.restore();}
+ cx.shadowBlur=0;
+ sats=sats.filter(u=>u.x>-100&&u.x<W+100);
+ for(const u of sats){u.x+=u.vx;u.y+=u.vy;cx.save();cx.translate(u.x,u.y);cx.scale(u.s*(u.vx<0?-1:1),u.s);
+  cx.fillStyle='#4a78d8';cx.strokeStyle='#9bb8ff';cx.lineWidth=.8;
+  for(const sx2 of[-1,1]){cx.fillRect(sx2*7+(sx2<0?-20:0),-4,20,8);cx.strokeRect(sx2*7+(sx2<0?-20:0),-4,20,8);
+   for(let k=1;k<4;k++){cx.beginPath();cx.moveTo(sx2*7+(sx2<0?-20:0)+k*5,-4);cx.lineTo(sx2*7+(sx2<0?-20:0)+k*5,4);cx.stroke()}}
+  cx.fillStyle='#d4d8e6';cx.fillRect(-7,-6,14,12);cx.fillStyle='#8a90a8';cx.fillRect(-7,-6,14,3);
+  cx.strokeStyle='#d4d8e6';cx.beginPath();cx.moveTo(0,-6);cx.lineTo(0,-13);cx.stroke();
+  const on=Math.sin(t/260+u.t)>0;cx.fillStyle=on?'#ff3b3b':'#5a1a1a';cx.shadowColor='#ff3b3b';cx.shadowBlur=on?10:0;
+  cx.beginPath();cx.arc(0,-13,1.8,0,6.28);cx.fill();cx.restore();}
+ cx.shadowBlur=0;
+ requestAnimationFrame(draw);}
+requestAnimationFrame(draw);
+
+/* ---------- Dönüştürücü ---------- */
+const $=id=>document.getElementById(id);
+let file=null;const drop=$('drop'),inp=$('file');
+const REC={ogg:['audio/ogg;codecs=opus'],webm:['audio/webm;codecs=opus','audio/webm'],m4a:['audio/mp4;codecs=mp4a.40.2','audio/mp4']};
+const recMime=k=>window.MediaRecorder&&REC[k].find(m=>MediaRecorder.isTypeSupported(m));
+for(const o of $('fmt').options)if(REC[o.value]&&!recMime(o.value)){o.disabled=true;o.textContent+=' – desteklenmiyor'}
+drop.onclick=()=>inp.click();
+inp.onchange=()=>pick(inp.files[0]);
+['dragover','dragenter'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('on')}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('on')}));
+drop.addEventListener('drop',ev=>pick(ev.dataTransfer.files[0]));
+function pick(f){if(!f)return;file=f;drop.innerHTML='Seçilen: <b>'+f.name.replace(/[<>&]/g,'')+'</b>';$('go').disabled=false;$('msg').textContent='';$('out').innerHTML='';}
+const prog=v=>{$('bar').style.display='block';$('barI').style.width=v+'%'};
+const tick=()=>new Promise(r=>setTimeout(r));
+const mimeExt={mp3:'audio/mpeg',wav:'audio/wav',aiff:'audio/aiff',flac:'audio/flac'};
+
+$('go').onclick=async()=>{
+ const btn=$('go'),ext=$('fmt').value;btn.disabled=true;$('out').innerHTML='';
+ try{
+  $('msg').textContent='Dosya çözümleniyor…';prog(3);
+  const ac=new (window.AudioContext||window.webkitAudioContext)();
+  const buf=await ac.decodeAudioData(await file.arrayBuffer());await ac.close();
+  let blob;
+  if(ext==='mp3')blob=await toMp3(buf);
+  else if(ext==='wav')blob=toWav(buf);
+  else if(ext==='aiff')blob=toAiff(buf);
+  else if(ext==='flac')blob=await toFlac(buf);
+  else blob=await record(buf,recMime(ext),ext);
+  prog(100);$('msg').textContent='Hazır! ✨';
+  const url=URL.createObjectURL(blob),name=file.name.replace(/\.[^.]+$/,'').replace(/["<>&]/g,'')+'.'+ext;
+  $('out').innerHTML=`<audio controls src="${url}" style="width:100%;margin-top:12px"></audio><a class="dl" href="${url}" download="${name}">⬇ ${name} dosyasını indir</a>`;
+ }catch(e){$('msg').textContent='Hata: dosya çözümlenemedi veya bu tür desteklenmiyor.';console.error(e)}
+ btn.disabled=false;
+};
+
+/* MP3 (standart 192 kbps) */
+const i16=f=>{const o=new Int16Array(f.length);for(let i=0;i<f.length;i++){const s=Math.max(-1,Math.min(1,f[i]));o[i]=s<0?s*32768:s*32767}return o};
+async function toMp3(buf){
+ const ch=Math.min(2,buf.numberOfChannels),enc=new lamejs.Mp3Encoder(ch,buf.sampleRate,192);
+ const L=i16(buf.getChannelData(0)),R=ch>1?i16(buf.getChannelData(1)):null,parts=[],B=1152;
+ for(let i=0;i<L.length;i+=B){
+  const d=R?enc.encodeBuffer(L.subarray(i,i+B),R.subarray(i,i+B)):enc.encodeBuffer(L.subarray(i,i+B));
+  if(d.length)parts.push(d);
+  if((i/B)%200===0){prog(8+90*i/L.length);$('msg').textContent='Dönüştürülüyor…';await tick()}}
+ const e=enc.flush();if(e.length)parts.push(e);return new Blob(parts,{type:'audio/mpeg'});}
+
+/* PCM yardımcıları */
+const pcm=buf=>{const ch=Math.min(2,buf.numberOfChannels);return{ch,n:buf.length,sr:buf.sampleRate,d:[...Array(ch).keys()].map(c=>i16(buf.getChannelData(c)))}};
+const str=(v,o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+function toWav(buf){
+ const {ch,n,sr,d}=pcm(buf),ab=new ArrayBuffer(44+n*ch*2),v=new DataView(ab);
+ str(v,0,'RIFF');v.setUint32(4,36+n*ch*2,true);str(v,8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,ch,true);
+ v.setUint32(24,sr,true);v.setUint32(28,sr*ch*2,true);v.setUint16(32,ch*2,true);v.setUint16(34,16,true);str(v,36,'data');v.setUint32(40,n*ch*2,true);
+ let o=44;for(let i=0;i<n;i++)for(let c=0;c<ch;c++){v.setInt16(o,d[c][i],true);o+=2}
+ return new Blob([ab],{type:'audio/wav'});}
+function toAiff(buf){
+ const {ch,n,sr,d}=pcm(buf),sz=n*ch*2,ab=new ArrayBuffer(54+sz),v=new DataView(ab);
+ str(v,0,'FORM');v.setUint32(4,46+sz);str(v,8,'AIFFCOMM');v.setUint32(16,18);v.setUint16(20,ch);v.setUint32(22,n);v.setUint16(26,16);
+ const e=Math.floor(Math.log2(sr));v.setUint16(28,16383+e);v.setBigUint64(30,BigInt(sr)<<BigInt(63-e));
+ str(v,38,'SSND');v.setUint32(42,sz+8);v.setUint32(46,0);v.setUint32(50,0);
+ let o=54;for(let i=0;i<n;i++)for(let c=0;c<ch;c++){v.setInt16(o,d[c][i]);o+=2}
+ return new Blob([ab],{type:'audio/aiff'});}
+
+/* FLAC (verbatim alt çerçeveler, CRC8/CRC16 ile) */
+function crc(bytes,poly,bits){let c=0;const top=1<<(bits-1),m=(1<<bits)-1;
+ for(const b of bytes){c^=bits===8?b:b<<8;for(let i=0;i<8;i++)c=(c&top)?((c<<1)^poly)&m:(c<<1)&m}return c;}
+async function toFlac(buf){
+ const {ch,n,sr,d}=pcm(buf),BS=4096,parts=[];
+ const si=new Uint8Array(34),sv=new DataView(si.buffer);
+ sv.setUint16(0,BS);sv.setUint16(2,BS);
+ si[10]=sr>>12;si[11]=(sr>>4)&255;si[12]=((sr&15)<<4)|((ch-1)<<1);si[13]=(15<<4)|((n/4294967296)&15);sv.setUint32(14,n>>>0);
+ parts.push(new Uint8Array([102,76,97,67,128,0,0,34]),si);
+ let fr=0;
+ for(let s=0;s<n;s+=BS,fr++){
+  const bs=Math.min(BS,n-s),h=[255,248,112,((ch-1)<<4)|8];
+  if(fr<128)h.push(fr);else if(fr<2048)h.push(192|(fr>>6),128|(fr&63));else h.push(224|(fr>>12),128|((fr>>6)&63),128|(fr&63));
+  h.push((bs-1)>>8,(bs-1)&255);h.push(crc(h,7,8));
+  const body=new Uint8Array(ch*(1+bs*2)+2+h.length);body.set(h);let o=h.length;
+  for(let c=0;c<ch;c++){body[o++]=2;for(let i=0;i<bs;i++){const x=d[c][s+i];body[o++]=(x>>8)&255;body[o++]=x&255}}
+  const c16=crc(body.subarray(0,o),0x8005,16);body[o++]=c16>>8;body[o++]=c16&255;parts.push(body);
+  if(fr%40===0){prog(8+90*s/n);$('msg').textContent='Dönüştürülüyor…';await tick()}}
+ return new Blob(parts,{type:'audio/flac'});}
+
+/* OGG / WEBM / M4A: tarayıcı kodlayıcısı ile kayıt */
+async function record(buf,mime,ext){
+ const ac=new (window.AudioContext||window.webkitAudioContext)(),src=ac.createBufferSource(),dest=ac.createMediaStreamDestination();
+ src.buffer=buf;src.connect(dest);const rec=new MediaRecorder(dest.stream,{mimeType:mime}),chunks=[];
+ rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+ const done=new Promise(r=>rec.onstop=r);rec.start();src.start();
+ const iv=setInterval(()=>{prog(5+90*Math.min(1,ac.currentTime/buf.duration));$('msg').textContent='Kaydediliyor… ('+Math.ceil(buf.duration-ac.currentTime)+' sn kaldı)'},300);
+ await new Promise(r=>src.onended=r);rec.stop();await done;clearInterval(iv);await ac.close();
+ return new Blob(chunks,{type:mime.split(';')[0]});}
+</script>
+</body>
+</html>
